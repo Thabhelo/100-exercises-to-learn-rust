@@ -12,51 +12,42 @@ on:
     # First day of a month
     - cron: '0 0 1 * *'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - name: Get Core Sans
-        uses: actions/checkout@v4
-        if: "!github.event.pull_request.head.repo.fork"
-        with:
-          fetch-depth: 0
-          repository: mainmatter/core-sans-a-fonts
-          ssh-key: ${{ secrets.SSH_PRIVATE_KEY }}
-          path: core-sans-a-fonts
-      - name: Install Core Sans Font
-        if: "!github.event.pull_request.head.repo.fork"
-        run: |
-          sudo cp -r core-sans-a-fonts/* /usr/local/share/fonts/
-          sudo fc-cache -f -v
-          fc-list | grep "Core Sans"
-      - name: Use Fallback font for fork PRs
-        if: "github.event.pull_request.head.repo.fork"
+      - name: Use Open Sans
         run: |
           sed -i 's/"BoldFont=CoreSansA65.ttf",//g' book/book.toml
           sed -i 's/"ItalicFont=CoreSansA45It.ttf",//g' book/book.toml
           sed -i 's/"BoldItalicFont=CoreSansA65It.ttf",//g' book/book.toml
           sed -i 's/CoreSansA45.ttf/Open Sans:style=Regular/g' book/book.toml
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
       - name: Install exercise plugin
-        run: cargo install --path helpers/mdbook-exercise-linker
+        run: cargo install --locked --path helpers/mdbook-exercise-linker
       - name: Install link shortener plugin
-        run: cargo install --path helpers/mdbook-link-shortener
+        run: cargo install --locked --path helpers/mdbook-link-shortener
       - name: Install mdbook-pandoc, calibre, pdftk and related dependencies
         run: |
           cargo install mdbook-pandoc --locked --version 0.7.1
           sudo apt-get update
           sudo apt-get install -y fonts-noto fonts-open-sans calibre pdftk
           sudo fc-cache -f -v
-          export PANDOC_VERSION=3.3
-          curl -LsSf https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-linux-amd64.tar.gz | tar zxf -
+          export PANDOC_VERSION=3.8.3
+          curl --proto "=https" --proto-redir "=https" -fLsS -o pandoc.tar.gz https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/pandoc-${PANDOC_VERSION}-linux-amd64.tar.gz
+          echo "c224fab89f827d3623380ecb7c1078c163c769c849a14ac27e8d3bfbb914c9b4  pandoc.tar.gz" | sha256sum --check --strict
+          tar -xzf pandoc.tar.gz
           echo "$PWD/pandoc-${PANDOC_VERSION}/bin" >> $GITHUB_PATH
         shell: bash
       - name: Setup TeX Live
-        uses: TeX-Live/setup-texlive-action@v3
+        uses: TeX-Live/setup-texlive-action@5ead3060cb9c2d6bf985c23b38a30669a13a3f3c # v3
         with:
           packages:
             scheme-basic
@@ -86,7 +77,7 @@ jobs:
             iftex
       - name: Check `tlmgr` version
         run: tlmgr --version
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
           tool: mdbook
       - name: Build book
@@ -107,7 +98,7 @@ jobs:
             --embed-all-fonts \
             --subset-embedded-fonts
       - name: Link Checker
-        uses: lycheeverse/lychee-action@v1
+        uses: lycheeverse/lychee-action@2b973e86fc7b1f6b36a93795fe2c9c6ae1118621 # v1
         with:
           fail: true
           args: |
@@ -116,21 +107,21 @@ jobs:
             --no-progress
             book/book/html/
       # Upload the HTML book as an artifact
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: book
           # When you support multiple formats, the output directory changes
           # to include the format in its path.
           path: book/book/html
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: online-pdf
           path: book/book/pandoc/pdf/100-exercises-to-learn-rust.pdf
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: paperback
           path: book/book/pandoc/paperback/100-exercises-to-learn-rust.pdf
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ePUB
           path: book/book/pandoc/html/100-exercises-to-learn-rust.epub
@@ -138,7 +129,9 @@ jobs:
   is_fresh:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y jq
       - run: |
           ./helpers/json2redirects.sh book/link2alias.json > site/_redirects
@@ -146,25 +139,10 @@ jobs:
       - run: |
           git diff --exit-code site/_redirects
 
-  gravity:
-    runs-on: ubuntu-latest
-    needs: [build]
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: book
-          pattern: online-pdf
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9
-      - run: ls -las ./book
-      - name: Run Gravity
-        run: pnpm dlx @gravityci/cli "./book/**/*"
-        env:
-          GRAVITY_TOKEN: ${{ secrets.GRAVITY_TOKEN }}
-
   formatter:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: dprint/check@v2.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dprint/check@2f1cf31537886c3bfb05591c031f7744e48ba8a1 # v2.2
